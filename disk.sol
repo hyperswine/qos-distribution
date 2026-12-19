@@ -12,7 +12,8 @@
 # its sha256 still matches), and must have the manifest's sha256.
 # With --from-source each app is instead cloned (into
 # ~/.cache/qos-distribution/src/ID), checked out at its pinned `rev` and built
-# with `qos build`; the build must have the same sha256, so this also checks
+# with `qos build` of the SDK it was released with (the app's `sdk`, else the
+# distribution's); the build must have the same sha256, so this also checks
 # that a release is what its source makes.
 #
 # The SDK is the one the manifest names (~/.qos/VERSION; QOSMETA_HOME overrides
@@ -57,7 +58,7 @@ isHex c = (c >= 48 and c <= 57) or (c >= 97 and c <= 102).
 hexOf what key n v =
   s = field what key v;
   if Str.len s == n and List.all isHex (Str.codes s) then s else error "{what}: `{key}` must be {n} lowercase hex digits".
-appOf v =
+appOf sdk v =
   id = field "an [[app]]" "id" v;
   what = "app {id}";
   git = field what "git" v;
@@ -65,14 +66,16 @@ appOf v =
   _ = if Str.startsWith "https://github.com/" git and Str.endsWith ".git" git then Unit else error "{what}: `git` must be https://github.com/OWNER/REPO.git";
   base = Str.slice git 0 (Str.len git - 4);
   { id = id, version = version, git = git, rev = hexOf what "rev" 40 v, sha256 = hexOf what "sha256" 64 v,
-    tag = "v{version}", url = "{base}/releases/download/v{version}/{id}.qa" }.
+    tag = "v{version}", url = "{base}/releases/download/v{version}/{id}.qa",
+    sdk = (case J.field "sdk" v of O.Some (J.Text s) -> s | O.None -> sdk | other -> error "{what}: `sdk` must be a string") }.
 readManifest path =
   doc = case Toml.parse (readPath path) of Ok v -> v | Err why -> error "{path}: {why}";
   dist = case J.field "distribution" doc of O.Some d -> d | O.None -> error "{path}: no [distribution] table";
-  apps = case J.field "app" doc of O.Some (J.Sequence xs) -> List.map appOf xs | _ -> error "{path}: no [[app]] entries";
+  sdk = field path "sdk" dist;
+  apps = case J.field "app" doc of O.Some (J.Sequence xs) -> List.map (appOf sdk) xs | _ -> error "{path}: no [[app]] entries";
   ids = List.map (fn a -> a.id) apps;
   _ = List.map (fn i -> if List.len (List.filter (fn j -> j == i) ids) > 1 then error "{path}: app {i} is listed twice" else Unit) ids;
-  { name = field path "name" dist, version = field path "version" dist, sdk = field path "sdk" dist, apps = apps }.
+  { name = field path "name" dist, version = field path "version" dist, sdk = sdk, apps = apps }.
 
 # ---- the SDK ----------------------------------------------------------------------
 sdkQos sdk =
@@ -95,8 +98,9 @@ sha path = unwrap (D.sha256File path).
 checked app qa how =
   got = sha qa;
   if got == app.sha256 then (app, qa) else error "app {app.id}: {how} has sha256 {got}; the manifest pins {app.sha256}".
-buildApp qos app =
-  _ = print "disk: {app.id} {app.version}: building {Str.slice app.rev 0 12}";
+buildApp app =
+  qos = sdkQos app.sdk;
+  _ = print "disk: {app.id} {app.version}: building {Str.slice app.rev 0 12} with SDK {app.sdk}";
   dir = fetchApp app;
   _ = command ["rm", "-rf", "{dir}/build"];
   _ = commandIn dir [qos, "build"];
@@ -131,7 +135,7 @@ makeDisk manifestPath out size fromSource =
   _ = if present out then error "{out} exists; disk.sol makes a new disk" else Unit;
   m = readManifest manifestPath;
   qos = sdkQos m.sdk;
-  built = List.map (if fromSource then buildApp qos else releaseApp) m.apps;
+  built = List.map (if fromSource then buildApp else releaseApp) m.apps;
   partial = "{out}.partial";
   _ = command ["rm", "-f", partial];
   _ = command ([qos, "disk", "create", partial] + (if size == "" then [] else ["--size", size]));

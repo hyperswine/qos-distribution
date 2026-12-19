@@ -34,9 +34,11 @@ behind when anything fails. `--size MIB` sets the disk's size (default 32),
 
 builds the apps instead (needs `git`): each is cloned into
 `~/.cache/qos-distribution/src/ID`, checked out at its pinned `rev` and built
-with that SDK's `qos build`. The builds are reproducible, so each must have
-the same sha256 as its release; this is how to check that a release is what
-its source makes.
+with `qos build` of the SDK it was released with (its `sdk`, else the
+distribution's). Each must have the same sha256 as its release; this is
+how to check that a release is what its source makes. The releases are
+built in those same folders: the SDK's `qos build` still depends on the
+project's folder (the same folder gives the same bytes, another does not).
 
 ## Moving an app on
 
@@ -45,6 +47,7 @@ its source makes.
 lists each pin, whether it is its repository's main, and whether the
 release tag `vVERSION` is at the pinned commit. To take a newer version:
 release it from its repository (tag `vVERSION` at the new commit, with
-`ID.qa` built by the distribution's SDK), then put its `version`, `rev`
-(the full 40-digit hash) and the file's `sha256` in `distribution.toml`.
+`ID.qa`), then put its `version`, `rev` (the full 40-digit hash), the
+file's `sha256` and, if it is not the distribution's, the `sdk` it was
+built with in `distribution.toml`.
 When an app needs a newer SDK, raise `sdk` too: every app must build with it.
