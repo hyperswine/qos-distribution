@@ -1,0 +1,47 @@
+# The QOS Main distribution: the apps a new Main disk is given, each pinned
+# to a commit of its own repository, and the SDK that builds them and whose
+# Main runs the disk. `fpr sol disk.sol NEW.disk` makes such a disk.
+#
+# To move an app on: put its new commit in `rev` and its qos.toml version in
+# `version`; `fpr sol disk.sol status` shows which pins are behind main.
+
+[distribution]
+name = "QOS Main"
+version = "0.1.0"
+sdk = "0.9.3"
+
+[[app]]
+id = "clock"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-clock.git"
+rev = "94a9665796fe410107c04c0f46dc30528f4e1bdd"
+
+[[app]]
+id = "files"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-files.git"
+rev = "f3ce62ef48603c8dcd845f5d0c3e252a4375de9d"
+
+[[app]]
+id = "editor"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-editor.git"
+rev = "52f893b42a8979ad795209da147fa957813b6180"
+
+[[app]]
+id = "terminal"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-terminal.git"
+rev = "762b74ce8cf64925fc5bbf1dd329608f88c5bcd4"
+
+[[app]]
+id = "logs"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-logs.git"
+rev = "dcbf48b33589b344532fa357b0d5081da9823cec"
+
+[[app]]
+id = "disk"
+version = "1.0.0"
+git = "https://github.com/hyperswine/qos-disk.git"
+rev = "6cede575903fdcb16654c302565cfc0ed3e29f4f"
