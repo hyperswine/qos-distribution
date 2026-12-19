@@ -14,51 +14,47 @@
 
 [distribution]
 name = "QOS Main"
-version = "0.2.0"
-sdk = "0.9.4"
+version = "0.3.0"
+sdk = "0.9.5"
 
 [[app]]
 id = "clock"
-version = "1.0.0"
+version = "1.0.1"
 git = "https://github.com/hyperswine/qos-clock.git"
-rev = "94a9665796fe410107c04c0f46dc30528f4e1bdd"
-sha256 = "31fb3f07c166046a057d38eb9339ad1633c5e847a7844872343856705f3e3b1b"
-sdk = "0.9.3"
+rev = "d83aaeab781b1cadb047a99a945c6a66eb098ccb"
+sha256 = "3c6f7e2d348b924cc0c95f4992245c13842bb85a359e184ed10bf359fcafd279"
 
 [[app]]
 id = "files"
-version = "1.0.0"
+version = "1.0.1"
 git = "https://github.com/hyperswine/qos-files.git"
-rev = "f3ce62ef48603c8dcd845f5d0c3e252a4375de9d"
-sha256 = "23449e7e8e105cc4d0314163eedb4d82149eec7e4378155f530cbb2f565f707c"
-sdk = "0.9.3"
+rev = "08a2fafe44c41411b1552099ff5dfd84d479e55c"
+sha256 = "9bde2c46c37d1a40cb0201e33f32b21750ce7f283c709d1b553ad4b1bfef6219"
 
 [[app]]
 id = "editor"
-version = "1.1.0"
+version = "1.1.1"
 git = "https://github.com/hyperswine/qos-editor.git"
-rev = "e074c83c89330081cfdf9a269784a0069b608fa2"
-sha256 = "905840928180bf4a59ad22946c2cacd5f1f395ce9a32be3ddebe6bcf9bb8fcd6"
+rev = "06896b9261b77d469fc78b6dc21cec88d08113cd"
+sha256 = "c065bedb306c3058af3bfc7aa650491575eedc0bd9f9f328d82c8fd256c00c07"
 
 [[app]]
 id = "terminal"
-version = "1.1.0"
+version = "1.1.1"
 git = "https://github.com/hyperswine/qos-terminal.git"
-rev = "54851fb3d6ca19dae3a411df64f60c5ed4d2604c"
-sha256 = "33b02da494ac73cc1aa031079cb55b597213ade0c3fa379855be6fd26a07e092"
+rev = "396d44c058cad5ba93d3c50646f0c977acf5e594"
+sha256 = "c2593cbd682c382d2125fe8ce501def4cf1e8cce7c7cc28bde9c9c5bd1444889"
 
 [[app]]
 id = "logs"
-version = "1.0.0"
+version = "1.0.1"
 git = "https://github.com/hyperswine/qos-logs.git"
-rev = "dcbf48b33589b344532fa357b0d5081da9823cec"
-sha256 = "443012e3b4d338ab2c75c8a1f450b233a30a5ab64330199b1f7f86f7bafdfcfc"
-sdk = "0.9.3"
+rev = "4b85907ee505f5c9b2206e7e63084414a2141ff1"
+sha256 = "7fa73633f72b99c309bdd5615b0bba57792d8e601395df9a242e5e025d86c397"
 
 [[app]]
 id = "disk"
-version = "1.0.0"
+version = "1.0.1"
 git = "https://github.com/hyperswine/qos-disk.git"
-rev = "6cede575903fdcb16654c302565cfc0ed3e29f4f"
-sha256 = "a34eed61de8b0e2345f93844aef4bd0b76e5a104aee97e557d5902ad13ec3fe7"
-sdk = "0.9.3"
+rev = "1bc2dd8f3ae0cf15f30ae79cc67b467d81cc22e7"
+sha256 = "9913858bdc96d78d5386405666c2bbcb7e8e61b29b3504f916e81d6ddabdc67a"

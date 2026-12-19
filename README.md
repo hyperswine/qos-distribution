@@ -35,10 +35,9 @@ behind when anything fails. `--size MIB` sets the disk's size (default 32),
 builds the apps instead (needs `git`): each is cloned into
 `~/.cache/qos-distribution/src/ID`, checked out at its pinned `rev` and built
 with `qos build` of the SDK it was released with (its `sdk`, else the
-distribution's). Each must have the same sha256 as its release; this is
-how to check that a release is what its source makes. The releases are
-built in those same folders: the SDK's `qos build` still depends on the
-project's folder (the same folder gives the same bytes, another does not).
+distribution's). The builds are reproducible (SDK 0.9.5 and later give the same bytes in
+any folder), so each must have the same sha256 as its release; this is how
+to check that a release is what its source makes.
 
 ## Moving an app on
 
