@@ -1,9 +1,14 @@
-# The QOS Main distribution: the apps a new Main disk is given, each pinned
-# to a commit of its own repository, and the SDK that builds them and whose
-# Main runs the disk. `fpr sol disk.sol NEW.disk` makes such a disk.
+# The QOS Main distribution: the apps a new Main disk is given, and the SDK
+# whose Main runs the disk. `fpr sol disk.sol NEW.disk` makes such a disk.
 #
-# To move an app on: put its new commit in `rev` and its qos.toml version in
-# `version`; `fpr sol disk.sol status` shows which pins are behind main.
+# Each app is its repository's release `v{version}`: the file `{id}.qa` there
+# must have `sha256`. `rev` is the commit the release is tagged at, and
+# `qos build` there with this SDK gives the same bytes
+# (`fpr sol disk.sol NEW.disk --from-source` builds them that way instead).
+#
+# To move an app on: release it (tag `v{version}` at the new commit, with
+# `{id}.qa`), then put its `version`, `rev` and the file's `sha256` here.
+# `fpr sol disk.sol status` shows which pins are behind main and checks tags.
 
 [distribution]
 name = "QOS Main"
@@ -15,33 +20,39 @@ id = "clock"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-clock.git"
 rev = "94a9665796fe410107c04c0f46dc30528f4e1bdd"
+sha256 = "31fb3f07c166046a057d38eb9339ad1633c5e847a7844872343856705f3e3b1b"
 
 [[app]]
 id = "files"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-files.git"
 rev = "f3ce62ef48603c8dcd845f5d0c3e252a4375de9d"
+sha256 = "23449e7e8e105cc4d0314163eedb4d82149eec7e4378155f530cbb2f565f707c"
 
 [[app]]
 id = "editor"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-editor.git"
 rev = "52f893b42a8979ad795209da147fa957813b6180"
+sha256 = "275053efb19b080f32b7dbaa40050658e160e632c050733787675df3b87c7743"
 
 [[app]]
 id = "terminal"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-terminal.git"
 rev = "762b74ce8cf64925fc5bbf1dd329608f88c5bcd4"
+sha256 = "bc925996ba2bf1f987b06a4ef0476db106f1ad4ff200b0e048afc8cb70271602"
 
 [[app]]
 id = "logs"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-logs.git"
 rev = "dcbf48b33589b344532fa357b0d5081da9823cec"
+sha256 = "443012e3b4d338ab2c75c8a1f450b233a30a5ab64330199b1f7f86f7bafdfcfc"
 
 [[app]]
 id = "disk"
 version = "1.0.0"
 git = "https://github.com/hyperswine/qos-disk.git"
 rev = "6cede575903fdcb16654c302565cfc0ed3e29f4f"
+sha256 = "a34eed61de8b0e2345f93844aef4bd0b76e5a104aee97e557d5902ad13ec3fe7"

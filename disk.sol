@@ -1,21 +1,28 @@
 # Intent: Make a new QOS Main disk holding the distribution's apps.
-# Owns: reading distribution.toml, fetching and building each pinned app with
-#   the named SDK, checking what was built, and writing the disk.
-# Neighbors: distribution.toml; the SDK's `qos build` and `qos disk`.
+# Owns: reading distribution.toml, getting each pinned app's .qa (its release,
+#   or a build from source), checking it, and writing the disk.
+# Neighbors: distribution.toml; GitHub releases; the SDK's `qos build` and `qos disk`.
 #
-#   fpr sol disk.sol NEW.disk [--size MIB] [--manifest FILE]
+#   fpr sol disk.sol NEW.disk [--size MIB] [--manifest FILE] [--from-source]
 #   fpr sol disk.sol status [--manifest FILE]
 #
 # The SDK ships no apps, so a fresh Main disk is empty: this gives it the
-# distribution's. Each app is cloned (into ~/.cache/qos-distribution/src/ID,
-# reused next time), checked out at its pinned commit, and built with
-# `qos build` from the SDK the manifest names (~/.qos/VERSION; QOSMETA_HOME
-# overrides ~/.qos). What `qos disk add` reports must be the pinned id and
-# version, so a pin that names the wrong commit is caught. Every app is built
-# before the disk is made, and the disk is written under a temporary name and
-# renamed at the end: a failure leaves no disk behind. NEW.disk must not exist.
+# distribution's. Each app's `{id}.qa` is downloaded from its repository's
+# release `v{version}` into ~/.cache/qos-distribution/qa (kept and reused while
+# its sha256 still matches), and must have the manifest's sha256.
+# With --from-source each app is instead cloned (into
+# ~/.cache/qos-distribution/src/ID), checked out at its pinned `rev` and built
+# with `qos build`; the build must have the same sha256, so this also checks
+# that a release is what its source makes.
 #
-# `status` compares each pin with its repository's main and changes nothing.
+# The SDK is the one the manifest names (~/.qos/VERSION; QOSMETA_HOME overrides
+# ~/.qos). What `qos disk add` reports must be the pinned id and version. Every
+# app is got and checked before the disk is made, and the disk is written under
+# a temporary name and renamed at the end: a failure leaves no disk behind.
+# NEW.disk must not exist.
+#
+# `status` compares each pin with its repository's main and its release tag,
+# and changes nothing.
 C = use "sol/lib/cli".
 P = use "sol/lib/proc".
 D = use "sol/lib/digest".
@@ -23,7 +30,7 @@ Toml = use "std/toml".
 J = use "std/json".
 O = use "std/option".
 
-usage = "usage: fpr sol disk.sol NEW.disk [--size MIB] [--manifest FILE]\n       fpr sol disk.sol status [--manifest FILE]".
+usage = "usage: fpr sol disk.sol NEW.disk [--size MIB] [--manifest FILE] [--from-source]\n       fpr sol disk.sol status [--manifest FILE]".
 
 # ---- running programs -----------------------------------------------------------
 query argv = case Proc.query (P.spec argv) of
@@ -47,12 +54,18 @@ field what key v = case J.field key v of
     O.Some (J.Text s) -> s
   | _ -> error "{what}: `{key}` must be a string".
 isHex c = (c >= 48 and c <= 57) or (c >= 97 and c <= 102).
+hexOf what key n v =
+  s = field what key v;
+  if Str.len s == n and List.all isHex (Str.codes s) then s else error "{what}: `{key}` must be {n} lowercase hex digits".
 appOf v =
   id = field "an [[app]]" "id" v;
   what = "app {id}";
-  rev = field what "rev" v;
-  _ = if Str.len rev == 40 and List.all isHex (Str.codes rev) then Unit else error "{what}: `rev` must be a full commit (40 lowercase hex digits)";
-  { id = id, version = field what "version" v, git = field what "git" v, rev = rev }.
+  git = field what "git" v;
+  version = field what "version" v;
+  _ = if Str.startsWith "https://github.com/" git and Str.endsWith ".git" git then Unit else error "{what}: `git` must be https://github.com/OWNER/REPO.git";
+  base = Str.slice git 0 (Str.len git - 4);
+  { id = id, version = version, git = git, rev = hexOf what "rev" 40 v, sha256 = hexOf what "sha256" 64 v,
+    tag = "v{version}", url = "{base}/releases/download/v{version}/{id}.qa" }.
 readManifest path =
   doc = case Toml.parse (readPath path) of Ok v -> v | Err why -> error "{path}: {why}";
   dist = case J.field "distribution" doc of O.Some d -> d | O.None -> error "{path}: no [distribution] table";
@@ -78,13 +91,30 @@ fetchApp app =
   _ = command ["git", "-C", dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", app.rev];
   got = query ["git", "-C", dir, "rev-parse", "HEAD"];
   if got == app.rev then dir else error "app {app.id}: checked out {got}, not {app.rev}".
+sha path = unwrap (D.sha256File path).
+checked app qa how =
+  got = sha qa;
+  if got == app.sha256 then (app, qa) else error "app {app.id}: {how} has sha256 {got}; the manifest pins {app.sha256}".
 buildApp qos app =
-  _ = print "disk: {app.id} {app.version} at {Str.slice app.rev 0 12}";
+  _ = print "disk: {app.id} {app.version}: building {Str.slice app.rev 0 12}";
   dir = fetchApp app;
   _ = command ["rm", "-rf", "{dir}/build"];
   _ = commandIn dir [qos, "build"];
   qa = "{dir}/build/{app.id}.qa";
-  if present qa then (app, qa) else error "app {app.id}: qos build made no build/{app.id}.qa (is its qos.toml id \"{app.id}\"?)".
+  _ = if present qa then Unit else error "app {app.id}: qos build made no build/{app.id}.qa (is its qos.toml id \"{app.id}\"?)";
+  checked app qa "the build of {Str.slice app.rev 0 12}".
+# the release's .qa, downloaded once and kept while it still has its sha256
+releaseApp app =
+  dir = "{cacheDir}/qa";
+  qa = "{dir}/{app.id}-{app.version}.qa";
+  _ = if present qa and sha qa == app.sha256 then print "disk: {app.id} {app.version}: release (cached)"
+      else (_ = print "disk: {app.id} {app.version}: downloading {app.url}";
+            _ = command ["mkdir", "-p", dir];
+            _ = command ["curl", "--fail", "--silent", "--show-error", "--location", "--output", "{qa}.part", app.url];
+            got = sha "{qa}.part";
+            if got == app.sha256 then command ["mv", "{qa}.part", qa]
+            else (_ = command ["rm", "-f", "{qa}.part"]; error "app {app.id}: {app.url} has sha256 {got}; the manifest pins {app.sha256}"));
+  checked app qa "the release file".
 addApp qos disk built =
   (app, qa) = built;
   said = (case Proc.query (P.spec [qos, "disk", "add", disk, qa]) of r -> case P.output r of Ok out -> Ok (Str.trim out) | Err why -> Err "app {app.id}: qos disk add: {why}");
@@ -97,30 +127,33 @@ addAll qos disk builts = case builts of
     [] -> Ok Unit
   | b :: rest -> (case addApp qos disk b of Ok u -> addAll qos disk rest | Err why -> Err why).
 
-makeDisk manifestPath out size =
+makeDisk manifestPath out size fromSource =
   _ = if present out then error "{out} exists; disk.sol makes a new disk" else Unit;
   m = readManifest manifestPath;
   qos = sdkQos m.sdk;
-  built = List.map (buildApp qos) m.apps;
+  built = List.map (if fromSource then buildApp qos else releaseApp) m.apps;
   partial = "{out}.partial";
   _ = command ["rm", "-f", partial];
   _ = command ([qos, "disk", "create", partial] + (if size == "" then [] else ["--size", size]));
   _ = case addAll qos partial built of Ok u -> Unit | Err why -> (_ = command ["rm", "-f", partial]; error why);
   _ = command ["mv", partial, out];
   _ = print "disk: {out}: {m.name} {m.version}, SDK {m.sdk}, {List.len built} apps";
-  List.map (fn b -> (app, qa) = b; print "  /apps/{app.id}.qa  {app.id} {app.version}  {Str.slice app.rev 0 12}  sha256 {unwrap (D.sha256File qa)}") built.
+  List.map (fn b -> (app, qa) = b; print "  /apps/{app.id}.qa  {app.id} {app.version}  {Str.slice app.rev 0 12}  sha256 {app.sha256}") built.
 
 status manifestPath =
   m = readManifest manifestPath;
   _ = print "{m.name} {m.version}, SDK {m.sdk}";
   List.map (fn app ->
-    head = (case Str.words (query ["git", "ls-remote", app.git, "refs/heads/main"]) of h :: _ -> h | _ -> "");
+    head = firstWord (query ["git", "ls-remote", app.git, "refs/heads/main"]);
+    tagged = firstWord (query ["git", "ls-remote", app.git, "refs/tags/{app.tag}"]);
     note = (if head == app.rev then "main" else if head == "" then "no main branch" else "main is {Str.slice head 0 12}");
-    print "  {app.id} {app.version}  {Str.slice app.rev 0 12}  ({note})") m.apps.
+    tagNote = (if tagged == app.rev then "{app.tag} here" else if tagged == "" then "NO TAG {app.tag}" else "{app.tag} IS {Str.slice tagged 0 12}");
+    print "  {app.id} {app.version}  {Str.slice app.rev 0 12}  ({note}; {tagNote})") m.apps.
+firstWord s = case Str.words s of h :: _ -> h | _ -> "".
 
->! opts = unwrap (C.parse [C.Option "size" "" C.One, C.Option "manifest" "" C.One] (args Unit));
+>! opts = unwrap (C.parse [C.Option "size" "" C.One, C.Option "manifest" "" C.One, C.Option "from-source" "" C.Switch] (args Unit));
   manifest = C.valueOr "distribution.toml" "manifest" opts;
   case C.operands opts of
       ["status"] -> (_ = status manifest; Unit)
-    | [out] -> (_ = makeDisk manifest out (C.valueOr "" "size" opts); Unit)
+    | [out] -> (_ = makeDisk manifest out (C.valueOr "" "size" opts) (C.flag "from-source" opts); Unit)
     | _ -> error usage.

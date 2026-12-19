@@ -1,8 +1,9 @@
 # QOS Main distribution
 
 The apps a new QOS Main disk is given. The SDK ships no apps: each lives in
-its own repository and is built with the SDK like any other app. This
-repository lists which apps, at which commits, and makes a disk with them.
+its own repository and publishes its `.qa` as a release. This repository
+lists which releases, with their commits and sha256s, and makes a disk with
+them.
 
 | App | Repository |
 | --- | --- |
@@ -15,26 +16,35 @@ repository lists which apps, at which commits, and makes a disk with them.
 
 ## Making a disk
 
-Needs `fpr` (0.23.0 or later, for `fpr sol`), `git`, and the SDK named in
+Needs `fpr` (0.23.0 or later, for `fpr sol`), `curl`, and the SDK named in
 `distribution.toml` installed with `qosmeta` (macOS ARM64 for now).
 
     fpr sol disk.sol main.disk
     qos run main.disk
 
-`disk.sol` clones each app into `~/.cache/qos-distribution/src/ID` (reused
-next time), checks out its pinned commit, builds it with that SDK's
-`qos build`, and adds it to a new disk as `/apps/ID.qa`. It checks that each
-app built is the id and version the manifest pins, builds every app before
-it makes the disk, and leaves no disk behind when anything fails. It prints
-each app's commit and the sha256 of its `.qa`; the builds are reproducible,
-so the same manifest gives the same archives. `--size MIB` sets the disk's
-size (default 32), `--manifest FILE` reads another manifest.
+`disk.sol` downloads each app's `ID.qa` from its repository's release
+`vVERSION` into `~/.cache/qos-distribution/qa` (kept for next time), refuses
+any file whose sha256 is not the manifest's, and adds each to a new disk as
+`/apps/ID.qa`. It checks that `qos disk add` reports the id and version the
+manifest pins, gets every app before it makes the disk, and leaves no disk
+behind when anything fails. `--size MIB` sets the disk's size (default 32),
+`--manifest FILE` reads another manifest.
+
+    fpr sol disk.sol main.disk --from-source
+
+builds the apps instead (needs `git`): each is cloned into
+`~/.cache/qos-distribution/src/ID`, checked out at its pinned `rev` and built
+with that SDK's `qos build`. The builds are reproducible, so each must have
+the same sha256 as its release; this is how to check that a release is what
+its source makes.
 
 ## Moving an app on
 
     fpr sol disk.sol status
 
-lists each pin and whether it is its repository's main. To take a newer
-commit, put it in the app's `rev` (the full 40-digit hash) and its
-`qos.toml` version in `version`. When an app needs a newer SDK, raise
-`sdk` too: every app must build with it.
+lists each pin, whether it is its repository's main, and whether the
+release tag `vVERSION` is at the pinned commit. To take a newer version:
+release it from its repository (tag `vVERSION` at the new commit, with
+`ID.qa` built by the distribution's SDK), then put its `version`, `rev`
+(the full 40-digit hash) and the file's `sha256` in `distribution.toml`.
+When an app needs a newer SDK, raise `sdk` too: every app must build with it.
