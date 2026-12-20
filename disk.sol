@@ -27,6 +27,8 @@
 C = use "sol/lib/cli".
 P = use "sol/lib/proc".
 D = use "sol/lib/digest".
+# std/string works with both the 0.23 and current Sol preludes.
+S = use "std/string".
 Toml = use "std/toml".
 J = use "std/json".
 O = use "std/option".
@@ -35,13 +37,13 @@ usage = "usage: fpr sol disk.sol NEW.disk [--size MIB] [--manifest FILE] [--from
 
 # ---- running programs -----------------------------------------------------------
 query argv = case Proc.query (P.spec argv) of
-    Ok r -> (case P.output (Ok r) of Ok out -> Str.trim out | Err why -> error "{Str.join " " argv}: {why}")
-  | Err why -> error "{Str.join " " argv}: {why}".
+    Ok r -> (case P.output (Ok r) of Ok out -> S.trim out | Err why -> error "{S.join " " argv}: {why}")
+  | Err why -> error "{S.join " " argv}: {why}".
 command argv = commandIn "" argv.
 commandIn dir argv = case Proc.streamNow (P.inDir dir (P.spec argv)) of
     Ok 0 -> Unit
-  | Ok code -> error "{Str.join " " argv}: exit {code}"
-  | Err why -> error "{Str.join " " argv}: {why}".
+  | Ok code -> error "{S.join " " argv}: exit {code}"
+  | Err why -> error "{S.join " " argv}: {why}".
 
 # a path's presence, asked of `test`: a Sol `exists` would make the statement's
 # transaction lock beside the path, and the SDK's directory is read-only
@@ -57,14 +59,14 @@ field what key v = case J.field key v of
 isHex c = (c >= 48 and c <= 57) or (c >= 97 and c <= 102).
 hexOf what key n v =
   s = field what key v;
-  if Str.len s == n and List.all isHex (Str.codes s) then s else error "{what}: `{key}` must be {n} lowercase hex digits".
+  if S.length s == n and List.all isHex (S.codes s) then s else error "{what}: `{key}` must be {n} lowercase hex digits".
 appOf sdk v =
   id = field "an [[app]]" "id" v;
   what = "app {id}";
   git = field what "git" v;
   version = field what "version" v;
-  _ = if Str.startsWith "https://github.com/" git and Str.endsWith ".git" git then Unit else error "{what}: `git` must be https://github.com/OWNER/REPO.git";
-  base = Str.slice git 0 (Str.len git - 4);
+  _ = if S.startsWith "https://github.com/" git and S.endsWith ".git" git then Unit else error "{what}: `git` must be https://github.com/OWNER/REPO.git";
+  base = S.dropRight 4 git;
   { id = id, version = version, git = git, rev = hexOf what "rev" 40 v, sha256 = hexOf what "sha256" 64 v,
     tag = "v{version}", url = "{base}/releases/download/v{version}/{id}.qa",
     sdk = (case J.field "sdk" v of O.Some (J.Text s) -> s | O.None -> sdk | other -> error "{what}: `sdk` must be a string") }.
@@ -82,7 +84,7 @@ sdkQos sdk =
   qos = "{envOr "QOSMETA_HOME" "{home}/.qos"}/{sdk}/bin/qos";
   _ = if present qos then Unit else error "SDK {sdk} is not installed: qosmeta install {sdk} (or qosmeta install --archive FILE --sha256 HEX)";
   said = query [qos, "--version"];
-  if Str.startsWith "QOS Portable {sdk} " said then qos else error "{qos} says \"{said}\", not SDK {sdk}".
+  if S.startsWith "QOS Portable {sdk} " said then qos else error "{qos} says \"{said}\", not SDK {sdk}".
 
 # ---- the apps ---------------------------------------------------------------------
 # the app's checkout, at its pinned commit
@@ -100,13 +102,13 @@ checked app qa how =
   if got == app.sha256 then (app, qa) else error "app {app.id}: {how} has sha256 {got}; the manifest pins {app.sha256}".
 buildApp app =
   qos = sdkQos app.sdk;
-  _ = print "disk: {app.id} {app.version}: building {Str.slice app.rev 0 12} with SDK {app.sdk}";
+  _ = print "disk: {app.id} {app.version}: building {S.left 12 app.rev} with SDK {app.sdk}";
   dir = fetchApp app;
   _ = command ["rm", "-rf", "{dir}/build"];
   _ = commandIn dir [qos, "build"];
   qa = "{dir}/build/{app.id}.qa";
   _ = if present qa then Unit else error "app {app.id}: qos build made no build/{app.id}.qa (is its qos.toml id \"{app.id}\"?)";
-  checked app qa "the build of {Str.slice app.rev 0 12}".
+  checked app qa "the build of {S.left 12 app.rev}".
 # the release's .qa, downloaded once and kept while it still has its sha256
 releaseApp app =
   dir = "{cacheDir}/qa";
@@ -119,11 +121,13 @@ releaseApp app =
             if got == app.sha256 then command ["mv", "{qa}.part", qa]
             else (_ = command ["rm", "-f", "{qa}.part"]; error "app {app.id}: {app.url} has sha256 {got}; the manifest pins {app.sha256}"));
   checked app qa "the release file".
+appUrl id = "/apps/{id}.qa".
 addApp qos disk built =
   (app, qa) = built;
-  said = (case Proc.query (P.spec [qos, "disk", "add", disk, qa]) of r -> case P.output r of Ok out -> Ok (Str.trim out) | Err why -> Err "app {app.id}: qos disk add: {why}");
+  url = appUrl app.id;
+  said = (case Proc.query (P.spec [qos, "disk", "add", disk, qa, url]) of r -> case P.output r of Ok out -> Ok (S.trim out) | Err why -> Err "app {app.id}: qos disk add: {why}");
   case said of
-      Ok line -> if Str.indexOf "({app.id} {app.version})" line >= 0 then Ok Unit
+      Ok line -> if S.startsWith "Added {url} ({app.id} {app.version}) " line then Ok Unit
         else Err "app {app.id}: the disk was given \"{line}\"; the manifest pins {app.id} {app.version}"
     | Err why -> Err why.
 addAll : _ -> _ -> (builts : List _ | measure builts) -> Result Unit String.
@@ -142,7 +146,7 @@ makeDisk manifestPath out size fromSource =
   _ = case addAll qos partial built of Ok u -> Unit | Err why -> (_ = command ["rm", "-f", partial]; error why);
   _ = command ["mv", partial, out];
   _ = print "disk: {out}: {m.name} {m.version}, SDK {m.sdk}, {List.len built} apps";
-  List.map (fn b -> (app, qa) = b; print "  /apps/{app.id}.qa  {app.id} {app.version}  {Str.slice app.rev 0 12}  sha256 {app.sha256}") built.
+  List.map (fn b -> (app, qa) = b; print "  {appUrl app.id}  {app.id} {app.version}  {S.left 12 app.rev}  sha256 {app.sha256}") built.
 
 status manifestPath =
   m = readManifest manifestPath;
@@ -150,10 +154,10 @@ status manifestPath =
   List.map (fn app ->
     head = firstWord (query ["git", "ls-remote", app.git, "refs/heads/main"]);
     tagged = firstWord (query ["git", "ls-remote", app.git, "refs/tags/{app.tag}"]);
-    note = (if head == app.rev then "main" else if head == "" then "no main branch" else "main is {Str.slice head 0 12}");
-    tagNote = (if tagged == app.rev then "{app.tag} here" else if tagged == "" then "NO TAG {app.tag}" else "{app.tag} IS {Str.slice tagged 0 12}");
-    print "  {app.id} {app.version}  {Str.slice app.rev 0 12}  ({note}; {tagNote})") m.apps.
-firstWord s = case Str.words s of h :: _ -> h | _ -> "".
+    note = (if head == app.rev then "main" else if head == "" then "no main branch" else "main is {S.left 12 head}");
+    tagNote = (if tagged == app.rev then "{app.tag} here" else if tagged == "" then "NO TAG {app.tag}" else "{app.tag} IS {S.left 12 tagged}");
+    print "  {app.id} {app.version}  {S.left 12 app.rev}  ({note}; {tagNote})") m.apps.
+firstWord s = case S.words s of h :: _ -> h | _ -> "".
 
 >! opts = unwrap (C.parse [C.Option "size" "" C.One, C.Option "manifest" "" C.One, C.Option "from-source" "" C.Switch] (args Unit));
   manifest = C.valueOr "distribution.toml" "manifest" opts;

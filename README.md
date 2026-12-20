@@ -25,9 +25,9 @@ Needs `fpr` (0.23.0 or later, for `fpr sol`), `curl`, and the SDK named in
 `disk.sol` downloads each app's `ID.qa` from its repository's release
 `vVERSION` into `~/.cache/qos-distribution/qa` (kept for next time), refuses
 any file whose sha256 is not the manifest's, and adds each to a new disk as
-`/apps/ID.qa`. It checks that `qos disk add` reports the id and version the
-manifest pins, gets every app before it makes the disk, and leaves no disk
-behind when anything fails. `--size MIB` sets the disk's size (default 32),
+`/apps/ID.qa`. It checks the path, ID and version reported by `qos disk add`
+against the manifest. It gets every app before creating the disk and removes
+the partial disk if installation fails. `--size MIB` sets the disk's size (default 32),
 `--manifest FILE` reads another manifest.
 
     fpr sol disk.sol main.disk --from-source
