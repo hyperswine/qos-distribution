@@ -102,10 +102,10 @@ checked app qa how =
   if got == app.sha256 then (app, qa) else error "app {app.id}: {how} has sha256 {got}; the manifest pins {app.sha256}".
 buildApp app =
   qos = sdkQos app.sdk;
-  _ = print "disk: {app.id} {app.version}: building {S.left 12 app.rev} with SDK {app.sdk}";
+  print "disk: {app.id} {app.version}: building {S.left 12 app.rev} with SDK {app.sdk}";
   dir = fetchApp app;
   _ = command ["rm", "-rf", "{dir}/build"];
-  _ = commandIn dir [qos, "build"];
+  commandIn dir [qos, "build"];
   qa = "{dir}/build/{app.id}.qa";
   _ = if present qa then Unit else error "app {app.id}: qos build made no build/{app.id}.qa (is its qos.toml id \"{app.id}\"?)";
   checked app qa "the build of {S.left 12 app.rev}".
@@ -115,8 +115,8 @@ releaseApp app =
   qa = "{dir}/{app.id}-{app.version}.qa";
   _ = if present qa and sha qa == app.sha256 then print "disk: {app.id} {app.version}: release (cached)"
       else (_ = print "disk: {app.id} {app.version}: downloading {app.url}";
-            _ = command ["mkdir", "-p", dir];
-            _ = command ["curl", "--fail", "--silent", "--show-error", "--location", "--output", "{qa}.part", app.url];
+            _ = command ["mkdir", "-p", dir] >>
+                command ["curl", "--fail", "--silent", "--show-error", "--location", "--output", "{qa}.part", app.url];
             got = sha "{qa}.part";
             if got == app.sha256 then command ["mv", "{qa}.part", qa]
             else (_ = command ["rm", "-f", "{qa}.part"]; error "app {app.id}: {app.url} has sha256 {got}; the manifest pins {app.sha256}"));
@@ -126,14 +126,13 @@ addApp qos disk built =
   (app, qa) = built;
   url = appUrl app.id;
   said = (case Proc.query (P.spec [qos, "disk", "add", disk, qa, url]) of r -> case P.output r of Ok out -> Ok (S.trim out) | Err why -> Err "app {app.id}: qos disk add: {why}");
-  case said of
-      Ok line -> if S.startsWith "Added {url} ({app.id} {app.version}) " line then Ok Unit
-        else Err "app {app.id}: the disk was given \"{line}\"; the manifest pins {app.id} {app.version}"
-    | Err why -> Err why.
+  said |>? (fn line ->
+    if S.startsWith "Added {url} ({app.id} {app.version}) " line then Ok Unit
+    else Err "app {app.id}: the disk was given \"{line}\"; the manifest pins {app.id} {app.version}").
 addAll : _ -> _ -> (builts : List _ | measure builts) -> Result Unit String.
 addAll qos disk builts = case builts of
     [] -> Ok Unit
-  | b :: rest -> (case addApp qos disk b of Ok u -> addAll qos disk rest | Err why -> Err why).
+  | b :: rest -> addApp qos disk b |>? (fn _ -> addAll qos disk rest).
 
 makeDisk manifestPath out size fromSource =
   _ = if present out then error "{out} exists; disk.sol makes a new disk" else Unit;
@@ -141,16 +140,16 @@ makeDisk manifestPath out size fromSource =
   qos = sdkQos m.sdk;
   built = List.map (if fromSource then buildApp else releaseApp) m.apps;
   partial = "{out}.partial";
-  _ = command ["rm", "-f", partial];
-  _ = command ([qos, "disk", "create", partial] + (if size == "" then [] else ["--size", size]));
+  _ = command ["rm", "-f", partial] >>
+      command ([qos, "disk", "create", partial] + (if size == "" then [] else ["--size", size]));
   _ = case addAll qos partial built of Ok u -> Unit | Err why -> (_ = command ["rm", "-f", partial]; error why);
   _ = command ["mv", partial, out];
-  _ = print "disk: {out}: {m.name} {m.version}, SDK {m.sdk}, {List.len built} apps";
+  print "disk: {out}: {m.name} {m.version}, SDK {m.sdk}, {List.len built} apps";
   List.map (fn b -> (app, qa) = b; print "  {appUrl app.id}  {app.id} {app.version}  {S.left 12 app.rev}  sha256 {app.sha256}") built.
 
 status manifestPath =
   m = readManifest manifestPath;
-  _ = print "{m.name} {m.version}, SDK {m.sdk}";
+  print "{m.name} {m.version}, SDK {m.sdk}";
   List.map (fn app ->
     head = firstWord (query ["git", "ls-remote", app.git, "refs/heads/main"]);
     tagged = firstWord (query ["git", "ls-remote", app.git, "refs/tags/{app.tag}"]);
