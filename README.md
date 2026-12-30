@@ -50,3 +50,7 @@ release it from its repository (tag `vVERSION` at the new commit, with
 file's `sha256` and, if it is not the distribution's, the `sdk` it was
 built with in `distribution.toml`.
 When an app needs a newer SDK, raise `sdk` too: every app must build with it.
+
+## Scripting
+
+Scripts around this project (build, test, release and other tooling) are written in [Sol](https://github.com/hyperswine/fprisc), the scripting language of the FP-RISC toolchain, and run with `sol script.sol`. Write new scripts in Sol only: no new Bash or Python scripts.
